@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BMT Snake Global Rankings</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700&family=Rajdhani:wght@600&display=swap" rel="stylesheet">
+    <style>
+        :root { --neon-blue: #00d2ff; --fire-orange: #ff6a00; --dark-bg: #050505; }
+        
+        body { 
+            background: var(--dark-bg); 
+            color: #fff; 
+            font-family: 'Rajdhani', sans-serif; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            padding: 40px 20px; 
+            margin: 0; 
+        }
+
+        .title { 
+            font-family: 'Orbitron', sans-serif; 
+            color: var(--fire-orange); 
+            text-shadow: 0 0 15px rgba(255,106,0,0.4); 
+            font-size: 2.2rem; 
+            margin-bottom: 10px; 
+            text-align: center; 
+        }
+
+        .subtitle { color: #888; margin-bottom: 30px; letter-spacing: 2px; }
+
+        /* Search Section */
+        .search-box { 
+            width: 100%; 
+            max-width: 500px; 
+            display: flex; 
+            gap: 10px; 
+            margin-bottom: 25px; 
+        }
+
+        .search-input { 
+            flex: 1; 
+            background: #111; 
+            border: 1px solid var(--neon-blue); 
+            color: #fff; 
+            border-radius: 12px; 
+            padding: 15px; 
+            font-family: 'Rajdhani'; 
+            font-size: 1rem;
+            outline: none; 
+            transition: 0.3s;
+        }
+
+        .search-input:focus { box-shadow: 0 0 10px var(--neon-blue); }
+
+        .search-btn { 
+            background: var(--neon-blue); 
+            border: none; 
+            color: #000; 
+            font-weight: bold; 
+            border-radius: 12px; 
+            padding: 0 25px; 
+            cursor: pointer; 
+            font-family: 'Orbitron'; 
+            font-size: 0.8rem; 
+            transition: 0.3s;
+        }
+
+        .search-btn:hover { transform: scale(1.05); background: #fff; }
+
+        /* Leaderboard Table */
+        .board-container { 
+            width: 100%; 
+            max-width: 500px; 
+            background: rgba(255,255,255,0.03); 
+            border: 1px solid rgba(0,210,255,0.2); 
+            border-radius: 20px; 
+            padding: 15px; 
+            overflow: hidden;
+        }
+
+        .row-item { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+            padding: 18px; 
+            border-bottom: 1px solid rgba(255,255,255,0.05); 
+            transition: 0.3s;
+        }
+
+        /* Highlighting searched user */
+        .row-item.highlight { 
+            background: rgba(0,210,255,0.15); 
+            border: 1px solid var(--neon-blue); 
+            border-radius: 12px; 
+            margin: 10px 0; 
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 5px var(--neon-blue); }
+            50% { box-shadow: 0 0 15px var(--neon-blue); }
+            100% { box-shadow: 0 0 5px var(--neon-blue); }
+        }
+
+        .rank-num { color: var(--neon-blue); font-weight: bold; font-family: 'Orbitron'; margin-right: 15px; }
+        .user-name { font-weight: 600; font-size: 1.2rem; }
+        .user-score { color: var(--fire-orange); font-family: 'Orbitron'; font-size: 1.2rem; }
+
+        /* Play Button */
+        .play-now {
+            margin-top: 40px;
+            background: linear-gradient(45deg, var(--fire-orange), #ffae00);
+            color: #000;
+            padding: 18px 45px;
+            border-radius: 50px;
+            font-family: 'Orbitron';
+            text-decoration: none;
+            font-weight: 900;
+            text-transform: uppercase;
+            box-shadow: 0 5px 20px rgba(255,106,0,0.4);
+            transition: 0.3s;
+        }
+
+        .play-now:hover { transform: translateY(-3px); box-shadow: 0 8px 25px rgba(255,106,0,0.6); }
+
+        .loader { text-align: center; padding: 20px; color: var(--neon-blue); }
+    </style>
+</head>
+<body>
+
+    <h1 class="title">BMT SNAKE</h1>
+    <div class="subtitle">GLOBAL LEADERBOARD</div>
+
+    <div class="search-box">
+        <input type="text" id="searchInput" class="search-input" placeholder="Search Telegram Username...">
+        <button class="search-btn" onclick="searchUser()">FIND RANK</button>
+    </div>
+
+    <div class="board-container" id="leaderboard">
+        <div class="loader">SYNCING WITH DATABASE...</div>
+    </div>
+
+    <a href="http://t.me/bmtcoin_bot/bmtsnake" class="play-now">PLAY & WIN</a>
+
+    <script>
+        // Supabase Configuration
+        const SB_URL = 'https://xdgykmlfkbcfhgaloecx.supabase.co';
+        const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhkZ3lrbWxma2JjZmhnYWxvZWN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc0NTk5NzgsImV4cCI6MjA4MzAzNTk3OH0.NHgvQGqwyJyclsh51WRK1xjHoumMmFmhi1ruBdurzFA';
+        const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+        async function loadBoard(searchQuery = "") {
+            const container = document.getElementById('leaderboard');
+            
+            // Fetch all entries to calculate real global rank
+            const { data, error } = await supabaseClient
+                .from('leaderboard')
+                .select('username, score')
+                .order('score', { ascending: false });
+
+            if (error) {
+                container.innerHTML = `<div style="color:red">Error connecting to database.</div>`;
+                return;
+            }
+
+            let html = "";
+
+            // 1. If searching for a user
+            if (searchQuery) {
+                const cleanQuery = searchQuery.replace('@', '').toLowerCase();
+                const rankIndex = data.findIndex(u => u.username.toLowerCase() === cleanQuery);
+                
+                if (rankIndex !== -1) {
+                    html += `
+                        <div class="row-item highlight">
+                            <span><span class="rank-num">RANK #${rankIndex + 1}</span> <span class="user-name">@${data[rankIndex].username}</span></span>
+                            <span class="user-score">${data[rankIndex].score}</span>
+                        </div>
+                        <div style="text-align:center; padding: 10px; color: #555; font-size: 0.8rem;">— GLOBAL TOP 5 —</div>
+                    `;
+                } else {
+                    alert("User '@" + searchQuery + "' not found in the records.");
+                }
+            }
+
+            // 2. Display Global Top 5
+            const top5 = data.slice(0, 5);
+            top5.forEach((entry, i) => {
+                html += `
+                    <div class="row-item">
+                        <span><span class="rank-num">#${i + 1}</span> <span class="user-name">@${entry.username}</span></span>
+                        <span class="user-score">${entry.score}</span>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        function searchUser() {
+            const val = document.getElementById('searchInput').value.trim();
+            if (val) loadBoard(val);
+        }
+
+        // Auto-load on start
+        loadBoard();
+    </script>
+</body>
+</html>
